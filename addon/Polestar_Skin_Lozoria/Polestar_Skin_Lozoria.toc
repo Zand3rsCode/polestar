@@ -1,0 +1,13 @@
+## Interface: 16001
+## Title: Polestar Skin: Lozoria
+## Notes: Polestar in the Lozoria look: deep navy, rounded panels with hairline borders, one blue accent, Fira Sans.
+## Author: Lozoria
+## Version: 1.0.0
+## Category: Polestar
+## Group: Polestar
+## Dependencies: Polestar
+## LoadOnDemand: 1
+## X-Polestar-Skin: lozchat
+## X-License: GPL-3.0-only
+
+Lozoria.lua
