@@ -181,6 +181,10 @@ local PAINT = {
 -- A field-work header (a place: "The Twilight camps") gets the tree too, over
 -- its own group's goals only; field work never merges with other groups.
 --
+-- A quest goal of the "complete" kind is one row with a line per objective
+-- (Polestar's UI.GoalLine): the line runs on down to its last objective, a
+-- tick on each (before, the line stopped at the first objective).
+--
 -- Drawn after every fill: guideRender (a new step) and guideLayout (every
 -- layout, which follows each refill: a goal ticked or folded, a line
 -- opened). All pieces live in Polestar's skin stores, which it hides when
@@ -270,13 +274,14 @@ local function viewFor(parts, fresh)
 	return live.view
 end
 
-local PIECES = { "up", "down", "dot", "tick", "stub" }
+local PIECES = { "up", "down", "dot", "tick", "stub", "ext" }
 
 local function clear(f)
 	local own = kit.store(f)
 	for _, k in ipairs(PIECES) do
 		if own[k] then own[k]:Hide() end
 	end
+	for _, t in ipairs(own.xt or {}) do t:Hide() end
 	if hidIcons[f] then
 		hidIcons[f] = nil
 		if f.Icon then f.Icon:SetAlpha(1) end
@@ -306,6 +311,28 @@ local function textX(f)
 	local _, rel, _, x = f.Text:GetPoint(1)
 	if rel == f and type(x) == "number" then return x end
 	return 39
+end
+
+-- A row whose goal has a line per objective -> the y offsets (from the row's
+-- top) of the centres of its 2nd..last text lines, and whether each of those
+-- lines is an objective of its own (true unless a long one wrapped: then the
+-- line still runs down, without ticks). nil for a one-line goal, or one whose
+-- single text only wraps.
+local function moreLines(f)
+	local fs = f.Text
+	if not (fs and fs.GetNumLines and fs.GetStringHeight and fs.GetTop and f.GetTop) then return nil end
+	local n = fs:GetNumLines()
+	if type(n) ~= "number" or n < 2 then return nil end
+	local text = fs.psCounted or (fs.GetText and fs:GetText())
+	if type(text) ~= "string" then return nil end
+	local _, breaks = text:gsub("\n", "")
+	if breaks < 1 then return nil end
+	local top, ftop, h = fs:GetTop(), f:GetTop(), fs:GetStringHeight()
+	if type(top) ~= "number" or type(ftop) ~= "number" or type(h) ~= "number" or h <= 0 then return nil end
+	local lh = h / n
+	local ys = {}
+	for j = 2, n do ys[#ys + 1] = (top - ftop) - (j - 0.5) * lh end
+	return ys, n == breaks + 1
 end
 
 -- A goal row stays in the tree; a summary line only as the person's own "✓ N done".
@@ -393,6 +420,34 @@ local function draw(parts, view)
 					t:SetSize(math.max(2, textX(f) - TREE.gap - x - gap), W)
 					t:SetVertexColor(r, g, b, A)
 					t:Show()
+					-- the objectives under the first: the line runs on, a tick on each
+					local ys, each = moreLines(f)
+					if ys then
+						if k == last then
+							local e = piece(own, "ext", f, "BORDER", 1)
+							e:SetPoint("TOP", f.Icon, "CENTER", 0, -gap)
+							e:SetPoint("BOTTOM", f, "TOPLEFT", x, ys[#ys])
+							e:SetWidth(W)
+							e:SetVertexColor(r, g, b, A)
+							e:Show()
+						end
+						if each then
+							own.xt = own.xt or {}
+							for j, y in ipairs(ys) do
+								local xt = own.xt[j]
+								if not xt then
+									xt = f:CreateTexture(nil, "BORDER", nil, 1)
+									xt:SetTexture(Theme.Media("white"))
+									own.xt[j] = xt
+								end
+								xt:ClearAllPoints()
+								xt:SetPoint("LEFT", f, "TOPLEFT", x, y)
+								xt:SetSize(math.max(2, textX(f) - TREE.gap - x), W)
+								xt:SetVertexColor(r, g, b, A)
+								xt:Show()
+							end
+						end
+					end
 				end
 				if dotted then
 					local d = piece(own, "dot", f, "ARTWORK", 7)
