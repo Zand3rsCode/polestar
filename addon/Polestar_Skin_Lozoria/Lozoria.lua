@@ -499,10 +499,27 @@ local function safeDraw(parts, view)
 	end
 end
 
+-- On a cold client start (not after /reload) Forever can draw a string blank
+-- the first time its font is used, and keeps it blank until its text changes
+-- (Polestar, Theme.RetextLater). Polestar sets its hub windows' strings again
+-- a frame after they show, but not the guide window's: here that is done
+-- after every render (the window's OnShow renders too), and in the first
+-- seconds of the session once more a little later, while the font loads.
+local START = GetTime and GetTime() or 0
+local function retext(window)
+	if not (window and Theme.RetextLater) then return end
+	Theme.RetextLater(window)
+	if GetTime and C_Timer and C_Timer.After and GetTime() - START < 20 then
+		C_Timer.After(0.5, function() Theme.RetextLater(window) end)
+		C_Timer.After(2, function() Theme.RetextLater(window) end)
+	end
+end
+
 local HOOKS = {
 	-- A new step (or the settings preview's copy of the window).
 	guideRender = function(view, parts)
 		if not parts then return end
+		pcall(retext, parts.window)
 		renderView[parts] = view
 		if view and isLive(parts) then
 			local E = Polestar.Engine
