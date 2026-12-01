@@ -178,6 +178,9 @@ local PAINT = {
 -- off the tree: the persons done before, the "Then:" people (opened or not),
 -- field work, grind and dungeon lines. A run broken by any of those stops
 -- there; only a run that starts right under the header joins its icon.
+-- The one exception: the "✓ <names>" line of the persons done before (and
+-- its rows, opened) right under the header. The line passes it by, no tick,
+-- stopping short of its glyphs, and the first run joins the icon still.
 -- A field-work header (a place: "The Twilight camps") gets the tree too, over
 -- its own group's goals only; field work never merges with other groups.
 --
@@ -342,6 +345,30 @@ local function inTree(f, mine)
 	return type(g) == "table" and mine[g.group] == true
 end
 
+-- The "✓ <names>" line of the persons done before (and its rows, opened) sits
+-- between the header and the person's goals: the line passes it by, no tick.
+local function passable(f)
+	if f.psLine then return f.psKey == "before" end
+	return type(f.psGoal) == "table"
+end
+
+local function passBy(f, x, W, r, g, b, A)
+	local own = kit.store(f)
+	local gap = f.Icon:GetHeight() / 2 + 2
+	local t = piece(own, "up", f, "BORDER", 1)
+	t:SetPoint("TOP", f, "TOPLEFT", x, 0)
+	t:SetPoint("BOTTOM", f.Icon, "CENTER", 0, gap)
+	t:SetWidth(W)
+	t:SetVertexColor(r, g, b, A)
+	t:Show()
+	t = piece(own, "down", f, "BORDER", 1)
+	t:SetPoint("TOP", f.Icon, "CENTER", 0, -gap)
+	t:SetPoint("BOTTOM", f, "BOTTOMLEFT", x, 0)
+	t:SetWidth(W)
+	t:SetVertexColor(r, g, b, A)
+	t:Show()
+end
+
 -- The header's stub shows while the tree's run is in the goals area's sight.
 local stubState = setmetatable({}, { __mode = "k" }) -- scroll frame -> { stub, last }
 local function syncStub(sf)
@@ -382,7 +409,7 @@ local function draw(parts, view)
 	local W = TREE.line
 	if type(ppu) == "number" and ppu > 0 then W = math.max(1, math.floor(TREE.line * ppu + 0.5)) / ppu end
 	local A = TREE.alpha
-	local i = 1
+	local i, firstRun = 1, true
 	while i <= #items do
 		if not inTree(items[i], mine) then
 			i = i + 1
@@ -390,6 +417,17 @@ local function draw(parts, view)
 			local first, last = i, i
 			while last < #items and inTree(items[last + 1], mine) do last = last + 1 end
 			local joined = first == 1
+			-- Only the before line (and its rows) above the first run: pass it by.
+			if not joined and firstRun and items[1].psLine and items[1].psKey == "before" then
+				joined = true
+				for k = 1, first - 1 do
+					if not passable(items[k]) then joined = false break end
+				end
+				if joined then
+					local x = nodeX(items[first])
+					for k = 1, first - 1 do passBy(items[k], x, W, r, g, b, A) end
+				end
+			end
 			for k = first, last do
 				local f = items[k]
 				local own = kit.store(f)
@@ -482,6 +520,7 @@ local function draw(parts, view)
 				s.stub, s.last, s.on = t, items[last], true
 				syncStub(sf)
 			end
+			firstRun = false
 			i = last + 1
 		end
 	end
